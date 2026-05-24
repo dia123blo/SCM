@@ -1,0 +1,133 @@
+************************************************************************
+* Library Name: MULTI_VD
+* Cell Name:    MIXED_SIGNAL_CIRCUIT
+* View Name:    schematic
+************************************************************************
+
+.SUBCKT MIXED_SIGNAL_CIRCUIT VDD_1V8 VDD_3V3 INP INN OUT gnd
+*=== 引脚定义 ===*
+* VDD_1V8: 1.8V电源电压
+* VDD_3V3: 3.3V电源电压  
+* INP: 同相输入端 (1.8V域信号)
+* INN: 反相输入端 (1.8V域信号)
+* OUT: 输出端 (3.3V域信号)
+* gnd: 接地
+
+*=== 1.8V电压域 - 差分输入级 (使用n18模型) ===*
+* 差分对管
+XM1 NET_TAIL INN NET_S gnd n18_ckt W=5u L=180n
+XM2 NET_TAIL INP NET_S gnd n18_ckt W=5u L=180n
+* 尾电流源
+XM_TAIL NET_TAIL NET_BIAS_1V8 gnd gnd n18_ckt W=2u L=500n
+* 有源负载 - PMOS电流镜 (使用p18模型)
+XM3 NET_D1 NET_D1 VDD_1V8 VDD_1V8 p18_ckt W=4u L=180n
+XM4 NET_D2 NET_D1 VDD_1V8 VDD_1V8 p18_ckt W=4u L=180n
+* 偏置电路 - 1.8V域
+XR_BIAS_1V8 VDD_1V8 NET_BIAS_1V8 rpposab_ckt W=1u L=2.5u MR=50
+
+*=== 3.3V电压域 - 增益级与输出缓冲 (使用n50和p50模型) ===*
+* 共源增益级 (n50)
+XM5 NET_OUT NET_D2 gnd gnd n50_ckt W=10u L=500n
+* 有源负载 - PMOS (p50)
+XM6 NET_OUT NET_OUT VDD_3V3 VDD_3V3 p50_ckt W=8u L=500n
+* 偏置电路 - 3.3V域
+XR_BIAS_3V3 VDD_3V3 NET_BIAS_3V3 rpposab_ckt W=1u L=5u MR=50
+* 输出缓冲器 (采用n50和p50的推挽结构)
+XM7 OUT NET_OUT VDD_3V3 VDD_3V3 p50_ckt W=20u L=500n
+XM8 OUT NET_OUT gnd gnd n50_ckt W=10u L=500n
+
+*=== 跨电压域电平移位与隔离 (示例: 简单的源极跟随器) ===*
+* 使用1.8V域的n18管将信号从NET_D2传递至3.3V域的NET_OUT节点
+* 此结构利用源极跟随器进行电平移位和缓冲，但实际设计需更复杂考量
+* XM_LEVELSHIFT NET_OUT NET_D2 gnd gnd n18_ckt W=3u L=1u
+
+*=== 其他器件 (电阻, 电容, BJT, 二极管) ===*
+* 电阻 (rpposab_ckt)
+XR_LOAD NET_D2 VDD_1V8 rpposab_ckt W=1u L=1.5u MR=20
+* 电容 (mim2_ckt)
+XC_DECOUPLE VDD_3V3 gnd mim2_ckt LR=15u WR=20u MR=8
+* BJT (PNP18A4_M_1) - 可作为基准或保护电路的一部分
+QQ_PROTECT gnd NET_PROTECT gnd PNP18A4_M_1 M=1
+* 二极管 (DIODE_MOD) - 静电保护或钳位
+XD_CLAMP INP gnd DIODE_MOD
+XD_CLAMP2 INN gnd DIODE_MOD
+
+*=== 子电路调用结束 ===*
+.ENDS
+
+************************************************************************
+*                          模型定义 (通常置于主网表或include文件中)                          *
+************************************************************************
+* 1.8V NMOS (例如 180nm工艺)
+.MODEL n18_ckt NMOS (
++ LEVEL   = 49         * 使用BSIM4模型[1,4](@ref)
++ VTH0    = 0.4        * 阈值电压 ~0.4V[6,7](@ref)
++ TOX     = 4.2E-9     * 栅氧厚度
++ U0      = 350       * 载流子迁移率
++ LMIN    = 180n       * 最小沟道长度
++ WMIN    = 220n       * 最小沟道宽度
+)
+
+* 1.8V PMOS (例如 180nm工艺)
+.MODEL p18_ckt PMOS (
++ LEVEL   = 49
++ VTH0    = -0.45     * 阈值电压 ~-0.45V
++ TOX     = 4.2E-9
++ U0      = 100
++ LMIN    = 180n
++ WMIN    = 220n
+)
+
+* 3.3V NMOS (例如 50nm工艺节点或3.3V I/O器件)
+.MODEL n50_ckt NMOS (
++ LEVEL   = 54         * 可使用BSIMBULK (LEVEL=54) 或其他高压模型[4](@ref)
++ VTH0    = 0.6
++ TOX     = 7.5E-9     * 栅氧较厚，以适应更高电压
++ U0      = 300
++ LMIN    = 500n       * 沟道长度通常更长以提高耐压
+)
+
+* 3.3V PMOS
+.MODEL p50_ckt PMOS (
++ LEVEL   = 54
++ VTH0    = -0.7
++ TOX     = 7.5E-9
++ U0      = 90
++ LMIN    = 500n
+)
+
+* 电阻模型 (例如 p+扩散电阻)
+.MODEL rpposab_ckt RES (
++ RSH     = 200        * 方块电阻
++ TC1     = 0.001      * 温度系数
+)
+
+* 电容模型 (MIM - Metal-Insulator-Metal)
+.MODEL mim2_ckt CAP (
++ CJ      = 1f         * 单位面积电容 (近似值，需根据工艺调整)
++ CJSW    = 0.5f       * 侧壁电容
+)
+
+* PNP BJT模型 (示例)
+.MODEL PNP18A4_M_1 PNP (
++ IS      = 1e-16      * 饱和电流
++ BF      = 100        * 理想最大正向beta
++ NF      = 1          * 正向电流发射系数
+)
+
+* 二极管模型
+.MODEL DIODE_MOD D (
++ IS      = 1e-14      * 饱和电流
++ RS      = 10         * 串联电阻
+)
+
+************************************************************************
+*                          仿真分析指令                                *
+************************************************************************
+* 直流工作点分析
+.OP
+* 瞬态分析: 在输入端施加差分小信号
+.TRAN 10p 100n
+* 交流分析: 查看频率响应
+.AC DEC 10 1 10G
+.END

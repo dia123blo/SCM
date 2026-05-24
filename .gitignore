@@ -1,0 +1,37 @@
+# Data and generated outputs
+Data
+data
+dumps
+
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+# Test and tooling cache
+.cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environments and editor settings
+.env
+.venv
+env/
+venv/
+ENV/
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
